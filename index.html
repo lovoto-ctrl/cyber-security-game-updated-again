@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cyber Defense: Operation Security (Full Red Alert)</title>
+    <style>
+        :root {
+            --neon-green: #00ff41;
+            --dark-bg: #0d0d0d;
+            --hacker-red: #ff0000; /* Đỏ đậm thực tế */
+            --terminal-gray: #1a1a1a;
+        }
+
+        body {
+            background-color: var(--dark-bg);
+            color: var(--neon-green);
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* LỚP PHỦ BÁO ĐỘNG TOÀN MÀN HÌNH */
+        #global-alert-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none; /* Không ngăn cản việc nhấn nút */
+            z-index: 9999; /* Luôn nằm trên cùng */
+            display: none;
+        }
+
+        @keyframes emergency-flash {
+            0% { background-color: rgba(255, 0, 0, 0.4); }
+            50% { background-color: rgba(0, 0, 0, 0); }
+            100% { background-color: rgba(255, 0, 0, 0.4); }
+        }
+
+        .alert-50 { display: block !important; animation: emergency-flash 1s infinite; }
+        .alert-25 { display: block !important; animation: emergency-flash 0.4s infinite; }
+
+        #game-container {
+            width: 800px;
+            height: 550px;
+            background: var(--terminal-gray);
+            border: 2px solid var(--neon-green);
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.2);
+            padding: 20px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            z-index: 2;
+        }
+
+        #terminal-header {
+            border-bottom: 1px solid var(--neon-green);
+            padding-bottom: 10px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .status-bar { font-size: 0.9em; font-weight: bold; }
+        #alert-system { color: var(--hacker-red); font-weight: bold; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        .question-text { font-size: 1.2em; margin-bottom: 20px; line-height: 1.4; min-height: 60px; color: #fff; }
+
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+
+        button {
+            background: transparent;
+            border: 1px solid var(--neon-green);
+            color: var(--neon-green);
+            padding: 12px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: left;
+            font-family: inherit;
+            position: relative;
+            z-index: 10000; /* Đảm bảo nút vẫn bấm được khi có lớp phủ */
+        }
+
+        button:hover { background: var(--neon-green); color: black; }
+
+        #progress-bar-container { width: 100%; height: 10px; background: #333; margin-top: 20px; }
+        #progress-fill { height: 100%; background: var(--neon-green); width: 0%; transition: width 0.5s; }
+
+        #matrix-bg { position: fixed; top: 0; left: 0; z-index: 1; opacity: 0.15; }
+    </style>
+</head>
+<body id="main-body">
+
+<div id="global-alert-overlay"></div>
+
+<canvas id="matrix-bg"></canvas>
+
+<div id="game-container">
+    <div id="terminal-header">
+        <div class="status-bar">STATUS: <span id="defense-status">SẴN SÀNG</span></div>
+        <div id="alert-system">SYSTEM: NORMAL</div>
+        <div class="status-bar">SHIELD: <span id="shield-percent">100%</span></div>
+    </div>
+
+    <div id="content-area">
+        <div id="intro">
+            <h2 style="color: var(--hacker-red)">CẢNH BÁO NGUY HIỂM!</h2>
+            <p>Ransomware đang cố gắng mã hóa ổ đĩa C:/</p>
+            <p>Hãy trả lời 10 câu hỏi để duy trì lớp chắn (Shield).</p>
+            <button onclick="startGame()" style="text-align:center; display:block; margin: 20px auto; width: 250px;">KÍCH HOẠT PHÒNG THỦ</button>
+        </div>
+        <div id="quiz" style="display:none;">
+            <div class="question-text" id="q-text">Đang kết nối...</div>
+            <div class="options-grid" id="q-options"></div>
+        </div>
+        <div id="result" style="display:none; text-align: center;">
+            <h2 id="result-title"></h2>
+            <p id="result-desc"></p>
+            <button onclick="location.reload()" style="text-align:center; display:block; margin: 20px auto; width: 200px;">KHỞI ĐỘNG LẠI</button>
+        </div>
+    </div>
+
+    <div id="progress-bar-container">
+        <div id="progress-fill"></div>
+    </div>
+</div>
+
+<script>
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let alarmInterval;
+
+    function playSound(type) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        switch(type) {
+            case 'correct':
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+                break;
+            case 'wrong':
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(110, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+                break;
+            case 'alarm':
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(500, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(1000, audioCtx.currentTime + 0.2);
+                const vol = shield <= 25 ? 0.3 : 0.1; 
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+                break;
+            case 'win':
+                [440, 554, 659, 880].forEach((f, i) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.frequency.value = f;
+                    g.gain.setValueAtTime(0.1, audioCtx.currentTime + i*0.15);
+                    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + i*0.15 + 0.4);
+                    o.start(audioCtx.currentTime + i*0.15); o.stop(audioCtx.currentTime + i*0.15 + 0.4);
+                });
+                break;
+            case 'lose':
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(80, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 1.5);
+                osc.start(); osc.stop(audioCtx.currentTime + 1.5);
+                break;
+        }
+    }
+
+    const questions = [
+        { q: "Thông tin cá nhân được hiểu là gì?", a: ["Thông tin dùng để xác định danh tính của một cá nhân.", "Lịch sử tìm kiếm trên web.", "Danh sách các ứng dụng đã tải.", "Cấu hình phần cứng máy tính."], correct: 0 },
+        { q: "Ví dụ nào sau đây là thông tin cá nhân tiêu biểu?", a: ["Thời tiết, địa điểm du lịch.", "Họ tên, ngày sinh, số điện thoại.", "Tên các loại virus mạng.", "Hãng sản xuất linh kiện máy tính."], correct: 1 },
+        { q: "Ransomware là loại phần mềm gì?", a: ["Phần mềm giúp tăng tốc máy tính.", "Phần mềm dọn dẹp hệ thống.", "Mã độc mã hóa dữ liệu để tống tiền.", "Ứng dụng nhắn tin bảo mật."], correct: 2 },
+        { q: "Khi bị ransomware, tin tặc thường ép người dùng phải làm gì?", a: ["Cài đặt lại hệ điều hành.", "Tắt nguồn máy tính.", "Mua thêm ổ cứng mới.", "Trả tiền chuộc để lấy lại dữ liệu."], correct: 3 },
+        { q: "Nguyên nhân nào sau đây khiến máy tính dễ nhiễm mã độc?", a: ["Vệ sinh máy tính không sạch.", "Sử dụng máy tính quá nhiều giờ.", "Tải phần mềm không rõ nguồn gốc.", "Để màn hình quá sáng."], correct: 2 },
+        { q: "Vì sao không nên mở các tệp đính kèm từ email lạ?", a: ["Vì có thể chứa mã độc gây hại.", "Vì tốn dung lượng ổ cứng.", "Vì email sẽ tự biến mất.", "Vì làm hỏng bàn phím."], correct: 0 },
+        { q: "Giao thức web an toàn thường bắt đầu bằng cụm từ nào?", a: ["http://", "www.", "https://", "ftp://"], correct: 2 },
+        { q: "Mục đích của việc kiểm tra kỹ địa chỉ web (URL) là gì?", a: ["Để trang web tải nhanh hơn.", "Để biết người lập trình web.", "Để lưu trang web dễ dàng hơn.", "Để tránh truy cập website giả mạo."], correct: 3 },
+        { q: "Mật khẩu mạnh cần hội tụ đặc điểm nào?", a: ["Chỉ gồm các chữ cái viết hoa.", "Kết hợp chữ, số và ký tự đặc biệt.", "Chỉ dùng số điện thoại cá nhân.", "Sử dụng tên thú cưng."], correct: 1 },
+        { q: "Xác thực hai yếu tố (2FA) là phương thức như thế nào?", a: ["Dùng mật khẩu kết hợp thêm một yếu tố khác (OTP, vân tay).", "Dùng 2 mật khẩu khác nhau.", "Đăng nhập trên 2 máy cùng lúc.", "Yêu cầu 2 người cùng đăng nhập."], correct: 0 }
+    ];
+
+    let currentQuestion = 0;
+    let shield = 100;
+
+    function startGame() {
+        audioCtx.resume();
+        document.getElementById('intro').style.display = 'none';
+        document.getElementById('quiz').style.display = 'block';
+        showQuestion();
+    }
+
+    function showQuestion() {
+        const q = questions[currentQuestion];
+        document.getElementById('q-text').innerText = `[TRUY VẤN DỮ LIỆU #${currentQuestion + 1}]: ${q.q}`;
+        const optionsDiv = document.getElementById('q-options');
+        optionsDiv.innerHTML = '';
+        
+        q.a.forEach((opt, index) => {
+            const btn = document.createElement('button');
+            btn.innerText = opt;
+            btn.onclick = () => checkAnswer(index);
+            optionsDiv.appendChild(btn);
+        });
+        document.getElementById('progress-fill').style.width = `${(currentQuestion / questions.length) * 100}%`;
+    }
+
+    function checkAnswer(choice) {
+        if (choice === questions[currentQuestion].correct) {
+            playSound('correct');
+            currentQuestion++;
+            updateStatus("PHÒNG THỦ THÀNH CÔNG", "NORMAL", false);
+        } else {
+            playSound('wrong');
+            shield -= 25;
+            updateStatus("CẢNH BÁO: HỆ THỐNG BỊ XÂM NHẬP", "DANGER", true);
+        }
+
+        checkAlertStatus();
+
+        if (shield <= 0) {
+            stopAlarm();
+            playSound('lose');
+            endGame(false);
+        } else if (currentQuestion >= questions.length) {
+            stopAlarm();
+            playSound('win');
+            endGame(true);
+        } else {
+            showQuestion();
+        }
+    }
+
+    function checkAlertStatus() {
+        const overlay = document.getElementById('global-alert-overlay');
+        stopAlarm();
+
+        if (shield === 50) {
+            overlay.className = 'alert-50';
+            document.getElementById('alert-system').innerText = "STATUS: CRITICAL";
+            alarmInterval = setInterval(() => playSound('alarm'), 1200);
+        } else if (shield === 25) {
+            overlay.className = 'alert-25';
+            document.getElementById('alert-system').innerText = "STATUS: SYSTEM BREACH";
+            alarmInterval = setInterval(() => playSound('alarm'), 500);
+        } else {
+            overlay.className = '';
+        }
+    }
+
+    function stopAlarm() {
+        clearInterval(alarmInterval);
+    }
+
+    function updateStatus(msg, level, isWrong) {
+        const statusSpan = document.getElementById('defense-status');
+        statusSpan.innerText = msg;
+        document.getElementById('shield-percent').innerText = `${shield}%`;
+        statusSpan.style.color = isWrong ? 'var(--hacker-red)' : 'var(--neon-green)';
+    }
+
+    function endGame(win) {
+        document.getElementById('quiz').style.display = 'none';
+        document.getElementById('result').style.display = 'block';
+        document.getElementById('global-alert-overlay').className = '';
+        document.getElementById('progress-fill').style.width = `100%`;
+        
+        if (win) {
+            document.getElementById('result-title').innerText = "TRUY CẬP AN TOÀN!";
+            document.getElementById('result-desc').innerText = "Tường lửa đã đẩy lùi hoàn toàn cuộc tấn công.";
+            document.getElementById('result-title').style.color = "var(--neon-green)";
+        } else {
+            document.getElementById('result-title').innerText = "HỆ THỐNG ĐÃ CHẾT!";
+            document.getElementById('result-desc').innerText = "Dữ liệu bị mã hóa. Bạn đã mất quyền kiểm soát máy tính.";
+            document.getElementById('result-title').style.color = "var(--hacker-red)";
+        }
+    }
+
+    const canvas = document.getElementById('matrix-bg');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const chars = "01";
+    const fontSize = 15;
+    const columns = canvas.width / fontSize;
+    const drops = Array(Math.floor(columns)).fill(1);
+
+    function drawMatrix() {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#0F0";
+        ctx.font = fontSize + "px arial";
+        for (let i = 0; i < drops.length; i++) {
+            const text = chars[Math.floor(Math.random() * chars.length)];
+            ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+            if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) drops[i] = 0;
+            drops[i]++;
+        }
+    }
+    setInterval(drawMatrix, 50);
+</script>
+
+</body>
+</html>
